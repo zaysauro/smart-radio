@@ -3,6 +3,13 @@ package com.smartradio.app
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.content.pm.PackageManager
+import android.Manifest
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import androidx.compose.ui.platform.LocalContext
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -39,6 +46,7 @@ private fun SmartRadioScreen() {
     var message by remember { mutableStateOf("TESTE SMART RADIO") }
     var status by remember { mutableStateOf("PRONTO PARA TRANSMITIR") }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     MaterialTheme(colorScheme = darkColorScheme(
         background = Ink, surface = Panel, primary = Signal,
@@ -92,6 +100,26 @@ private fun SmartRadioScreen() {
                 colors = ButtonDefaults.buttonColors(containerColor = Signal, contentColor = Ink),
                 shape = RoundedCornerShape(14.dp)
             ) { Text("TRANSMITIR ÁUDIO  ↗", fontWeight = FontWeight.Bold) }
+
+            OutlinedButton(
+                onClick = {
+                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                        ActivityCompat.requestPermissions(context as ComponentActivity, arrayOf(Manifest.permission.RECORD_AUDIO), 4101)
+                        status = "PERMISSÃO DE MICROFONE SOLICITADA"
+                    } else {
+                        scope.launch(Dispatchers.IO) {
+                            status = "ESCUTANDO POR ATÉ 12 SEGUNDOS…"
+                            val result = runCatching { BfskReceiver().recordAndDecode() }
+                            status = result.getOrNull()?.let { "MENSAGEM RECEBIDA: $it" }
+                                ?: if (result.isFailure) "ERRO NA RECEPÇÃO: ${result.exceptionOrNull()?.message}" else "NENHUM PACOTE VÁLIDO DETECTADO"
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Signal),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Signal),
+                shape = RoundedCornerShape(14.dp)
+            ) { Text("RECEBER PELO MICROFONE", fontWeight = FontWeight.Bold) }
 
             Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp)) {
