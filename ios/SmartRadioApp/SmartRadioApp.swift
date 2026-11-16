@@ -36,6 +36,7 @@ final class RadioReceiver: ObservableObject {
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth])
+            try session.setPreferredSampleRate(48_000)
             try session.setActive(true)
             let input = engine.inputNode
             let format = input.outputFormat(forBus: 0)
