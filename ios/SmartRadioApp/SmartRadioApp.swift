@@ -13,6 +13,69 @@ struct SmartRadioApp: App {
 }
 
 @MainActor
+final class RadioReceiver: ObservableObject {
+    @Published var status = "READY TO RECEIVE"
+    @Published var receivedMessage: String?
+    private let engine = AVAudioEngine()
+    private var captured: [Float] = []
+    private let captureQueue = DispatchQueue(label: "smart-radio.capture")
+    private var isCapturing = false
+
+    func startReceiving() {
+        AVAudioSession.sharedInstance().requestRecordPermission { [weak self] granted in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                guard granted else { self.status = "MICROPHONE PERMISSION DENIED"; return }
+                self.beginCapture()
+            }
+        }
+    }
+
+    private func beginCapture() {
+        guard !isCapturing else { return }
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth])
+            try session.setActive(true)
+            let input = engine.inputNode
+            let format = input.outputFormat(forBus: 0)
+            guard format.channelCount > 0 else { status = "NO MICROPHONE INPUT"; return }
+            captureQueue.sync { captured.removeAll(keepingCapacity: true) }
+            input.installTap(onBus: 0, bufferSize: 4096, format: format) { [weak self] buffer, _ in
+                guard let channel = buffer.floatChannelData?[0] else { return }
+                let values = Array(UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)))
+                self?.captureQueue.async { self?.captured.append(contentsOf: values) }
+            }
+            try engine.start()
+            isCapturing = true
+            status = "LISTENING · PLAY THE MESSAGE ON ANOTHER DEVICE"
+            DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in self?.finishCapture() }
+        } catch {
+            status = "MICROPHONE ERROR: " + error.localizedDescription
+        }
+    }
+
+    private func finishCapture() {
+        guard isCapturing else { return }
+        engine.inputNode.removeTap(onBus: 0)
+        engine.stop()
+        isCapturing = false
+        captureQueue.async { [weak self] in
+            guard let self else { return }
+            let decoded = FSKDemodulator().demodulate(samples: self.captured)
+            DispatchQueue.main.async {
+                if let decoded {
+                    self.receivedMessage = decoded
+                    self.status = "VALID PACKET · CRC OK"
+                } else {
+                    self.status = "NO VALID PACKET · TRY AGAIN CLOSER TO THE SPEAKER"
+                }
+            }
+        }
+    }
+}
+
+@MainActor
 final class RadioTransmitter: ObservableObject {
     @Published var status = "READY TO TRANSMIT"
     private var player: AVAudioPlayer?
@@ -67,6 +130,7 @@ final class RadioTransmitter: ObservableObject {
 
 struct ContentView: View {
     @StateObject private var transmitter = RadioTransmitter()
+    @StateObject private var receiver = RadioReceiver()
     @State private var message = "SMART RADIO TEST"
 
     private let background = Color(red: 0.035, green: 0.055, blue: 0.065)
@@ -155,12 +219,40 @@ struct ContentView: View {
                 }
                 .disabled(message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
+                Button {
+                    receiver.startReceiving()
+                } label: {
+                    HStack {
+                        Spacer()
+                        Image(systemName: "waveform")
+                        Text("RECEIVE FROM MICROPHONE")
+                            .font(.system(size: 11, weight: .black, design: .rounded))
+                            .tracking(1)
+                        Spacer()
+                    }
+                    .foregroundStyle(signal)
+                    .padding(.vertical, 15)
+                    .background(panel, in: RoundedRectangle(cornerRadius: 14))
+                }
+
+                if let received = receiver.receivedMessage {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("RECEIVED MESSAGE · CRC VALID")
+                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                            .foregroundStyle(signal)
+                        Text(received).foregroundStyle(.white).textSelection(.enabled)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(14)
+                    .background(panel, in: RoundedRectangle(cornerRadius: 14))
+                }
+
                 VStack(alignment: .leading, spacing: 7) {
                     Text("SYSTEM STATUS")
                         .font(.system(size: 9, weight: .bold, design: .monospaced))
                         .tracking(2)
                         .foregroundStyle(muted)
-                    Text(transmitter.status)
+                    Text(receiver.status == "READY TO RECEIVE" ? transmitter.status : receiver.status)
                         .font(.system(size: 11, weight: .semibold, design: .monospaced))
                         .foregroundStyle(signal)
                 }
@@ -169,7 +261,7 @@ struct ContentView: View {
                 .background(panel, in: RoundedRectangle(cornerRadius: 14))
 
                 Spacer(minLength: 8)
-                Text("PROTOTYPE 0.1  ·  RECEIVER NOT IMPLEMENTED")
+                Text("PROTOTYPE 0.2  ·  SYNCHRONOUS BFSK RECEIVE")
                     .font(.system(size: 8, weight: .medium, design: .monospaced))
                     .tracking(1)
                     .foregroundStyle(muted)
