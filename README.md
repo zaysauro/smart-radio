@@ -25,7 +25,8 @@ Smart Radio is an independent open-source project exploring phone-to-phone and p
 
 ## Repository structure
 
-- ios/SmartRadioCore — Swift Package containing the initial waveform generator.
+- ios/SmartRadioCore — Swift Package containing the initial waveform generator and tests.
+- ios/SmartRadioApp — SwiftUI screen and AVFoundation playback prototype (add this source to an iOS app target and link the local Swift package).
 - android/ — Android Studio project with a native Compose interface and audio transmitter.
 - docs/ARCHITECTURE.md — system design and milestones.
 - docs/PROTOCOL.md — initial acoustic packet specification.
@@ -40,7 +41,7 @@ Open ios/SmartRadioCore/Package.swift in Xcode 15+ or build with Swift 5.9+:
     cd ios/SmartRadioCore
     swift test
 
-The Swift package is a reusable modem core, not yet a signed iOS application target. SwiftUI app integration is a follow-up milestone.
+The Swift package is the reusable modem core. The SwiftUI app source is in ios/SmartRadioApp; create an iOS App target in Xcode, add that source file, and link the local SmartRadioCore package. A checked-in Xcode project and signed build are not included yet.
 
 ### Android
 
