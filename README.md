@@ -4,7 +4,7 @@
 
 Smart Radio is an independent open-source project exploring phone-to-phone and phone-to-radio communication using acoustic digital modems. It is designed for situations where mobile data, Wi-Fi, and cellular infrastructure are unavailable.
 
-> **Status: early prototype.** This repository currently contains the cross-platform foundations and a basic BFSK audio transmitter proof of concept. It is not yet a complete emergency communications system. Receiving/decoding, GPS exchange, offline maps, image transfer, radio accessory integration, and multi-hop relaying remain planned work.
+> **Status: early prototype.** This repository currently contains the cross-platform foundations and a basic BFSK audio transmitter and first-generation synchronous receiver. The receiver is intended for clean, short-range acoustic tests and is not yet a robust field modem or a complete emergency communications system. GPS exchange, offline maps, image transfer, radio accessory integration, and multi-hop relaying remain planned work.
 
 ## Capabilities and direction
 
@@ -19,8 +19,8 @@ Smart Radio is an independent open-source project exploring phone-to-phone and p
 
 | Platform | Stack | Status |
 |---|---|---|
-| iOS | Swift, SwiftUI, AVFoundation | Swift modem core prototype |
-| Android | Kotlin, Jetpack Compose, AudioTrack | Native app prototype |
+| iOS | Swift, SwiftUI, AVFoundation | BFSK transmit + synchronous microphone receive prototype |
+| Android | Kotlin, Jetpack Compose, AudioTrack, AudioRecord | BFSK transmit + synchronous microphone receive prototype |
 | Protocol | Shared packet framing | Initial BFSK transmitter format |
 
 ## Repository structure
@@ -41,7 +41,7 @@ Open ios/SmartRadioCore/Package.swift in Xcode 15+ or build with Swift 5.9+:
     cd ios/SmartRadioCore
     swift test
 
-The Swift package is the reusable modem core. The SwiftUI app source is in ios/SmartRadioApp; create an iOS App target in Xcode, add that source file, and link the local SmartRadioCore package. A checked-in Xcode project and signed build are not included yet.
+The Swift package is the reusable modem core. The SwiftUI app source is in ios/SmartRadioApp; create an iOS App target in Xcode, add that source file, and link the local SmartRadioCore package. A checked-in Xcode project and signed build are not included yet. Add `ios/SmartRadioApp/Info.plist` to the app target and ensure the microphone usage description is present.
 
 ### Android
 
@@ -57,7 +57,7 @@ The first bring-up mode uses binary frequency-shift keying:
 - Bit duration: 20 ms (50 bit/s before framing overhead).
 - UTF-8 text payload, a small header, and CRC-16/CCITT-FALSE.
 
-This is deliberately a simple transmitter proof of concept. A reliable receiver still needs timing recovery, frequency-offset tolerance, frame detection, error correction, and extensive tests under acoustic and radio-channel distortion.
+This is deliberately a simple transmitter proof of concept. The current receiver searches symbol phase and validates the preamble, sync word, frame length, UTF-8 payload, and CRC. It is an initial synchronous decoder only: timing drift, frequency-offset tolerance, error correction, packet retransmission, and extensive tests under acoustic and radio-channel distortion are still required. Android records a short 12-second microphone window; iOS does the same using AVAudioEngine.
 
 ## Roadmap
 
